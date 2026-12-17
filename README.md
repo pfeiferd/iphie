@@ -1,47 +1,49 @@
 # IPHIE
 
-Website der International Partnership in Health Informatics Education, Nachbau der
-WordPress-Site www.iphie.org (Stand 2026-12-17) auf Basis der Engine [site-gen](https://github.com/pfeiferd/site-gen). Dieses Projekt
-enthält nur die Inhalte (`content/`); Templates, Assets und Build-Werkzeuge kommen aus `site-gen`.
+Website of the International Partnership in Health Informatics Education, a rebuild of the
+WordPress site www.iphie.org (as of 2026-12-17) based on the engine
+[site-gen](https://github.com/pfeiferd/site-gen). This project contains only the content
+(`content/`); templates, assets and build tools come from `site-gen`.
 
-## Bauen und ansehen
+## Building and viewing
 
-Voraussetzung: JDK 17 oder neuer, Maven und `site-gen` als Ordner neben diesem Projekt
-(sonst `-Dengine.dir=/pfad/zu/site-gen`).
+Requirements: JDK 17 or later, Maven, and `site-gen` as a folder next to this project
+(otherwise use `-Dengine.dir=/path/to/site-gen`).
 
 ```bash
 mvn package
 cd target/website && python3 -m http.server 8000   # http://localhost:8000
 ```
 
-Nicht gleichzeitig mit einem anderen site-gen-Projekt bauen: Die Zwischenstände liegen im
-gemeinsamen Ordner `site-gen/target`.
+Do not build at the same time as another site-gen project: the intermediate files are kept in the
+shared folder `site-gen/target`.
 
-## Veröffentlichen
+## Publishing
 
-Ein Push auf `master` baut die Site und veröffentlicht sie auf GitHub Pages:
-<https://pfeiferd.github.io/iphie/> (Workflow `.github/workflows/live.yml`, Engine ist der
-Stand `main` von `site-gen`). Einmalig nötig: im Repository unter *Settings > Pages* als
-Quelle *GitHub Actions* wählen. Von Hand starten: *Actions > Live (GitHub Pages) > Run workflow*.
+A push to `master` builds the site and publishes it on GitHub Pages:
+<https://pfeiferd.github.io/iphie/> (workflow `.github/workflows/live.yml`; the engine is the
+current `main` branch of `site-gen`). Required once: in the repository, under *Settings > Pages*,
+select *GitHub Actions* as the source. To start it manually:
+*Actions > Live (GitHub Pages) > Run workflow*.
 
-## Aufbau
+## Structure
 
-| Pfad | Inhalt |
+| Path | Content |
 |---|---|
-| `content/en/` | die Seiten (nur Englisch), Dateinamen wie die früheren Adressen; `index.md` ist die Startseite |
-| `content/style.css` | das gesamte Aussehen |
-| `content/images/` | alle verwendeten Bilder |
-| `content/files/fonts/` | lokal ausgelieferte Schriften |
-| `content/meta.properties` | Name, Logo, Fußzeile und Bedienelemente der ganzen Site |
-| `original-wordpress/` | Archiv des Originals (HTML, alle Medien, Bildschirmfotos); wird nicht ausgeliefert |
+| `content/en/` | the pages (English only), with file names matching the former addresses; `index.md` is the home page |
+| `content/style.css` | the entire look of the site |
+| `content/images/` | all images in use |
+| `content/files/fonts/` | locally served fonts |
+| `content/meta.properties` | name, logo, footer and controls for the whole site |
+| `original-wordpress/` | archive of the original site (HTML, all media, screenshots); not published on the website |
 
-## Seiten bearbeiten
+## Editing pages
 
-Der Text ist normales Markdown. Farbige Bänder und Spalten sind `<div>`-Rahmen mit je einer
-Leerzeile davor und danach: `band` (volle Breite), `cols` mit `col` (Spalten), `button` (Link als
-Knopf), `plain` (schlichte Textseite).
+The text is plain Markdown. Coloured bands and columns are `<div>` wrappers, with a blank line
+after each opening tag and before each closing tag: `band` (full width), `cols` with `col`
+(columns), `button` (link shown as a button), `plain` (simple text page).
 
-Menüseiten haben im Kopf `topnav=NN` (Platz) und `navlabel`. `style.css` zählt die Menüpunkte ab:
-Nr. 1 (Home) liegt unsichtbar über dem Logo, Nr. 3 und 4 (History, Mission) klappen unter Nr. 2
-auf. Beim Einfügen neuer Menüpunkte dort nachziehen.
-Seiten ohne Menüpunkt tragen `navgroup=none`.
+Pages in the menu have `topnav=NN` (position) and `navlabel` in their header. `style.css` addresses
+the menu items by counting them: no. 1 (Home) lies invisibly on top of the logo, and nos. 3 and 4
+(History, Mission) fold out below no. 2. Adjust these rules when you add new menu items.
+Pages without a menu item have `navgroup=none`.
