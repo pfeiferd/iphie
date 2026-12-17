@@ -17,6 +17,13 @@ cd target/website && python3 -m http.server 8000   # http://localhost:8000
 Nicht gleichzeitig mit einem anderen site-gen-Projekt bauen: Die Zwischenstände liegen im
 gemeinsamen Ordner `site-gen/target`.
 
+## Veröffentlichen
+
+Ein Push auf `master` baut die Site und veröffentlicht sie auf GitHub Pages:
+<https://pfeiferd.github.io/iphie/> (Workflow `.github/workflows/live.yml`, Engine ist der
+Stand `main` von `site-gen`). Einmalig nötig: im Repository unter *Settings > Pages* als
+Quelle *GitHub Actions* wählen. Von Hand starten: *Actions > Live (GitHub Pages) > Run workflow*.
+
 ## Aufbau
 
 | Pfad | Inhalt |

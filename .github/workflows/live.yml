@@ -1,0 +1,122 @@
+# =============================================================================
+#  master  ->  GitHub Pages  (https://pfeiferd.github.io/iphie/)
+#
+#  Ein Checkin auf "master" baut die Site mit der Engine site-gen (oeffentlich
+#  auf GitHub) - genauso wie im Repository lectures - und veroeffentlicht sie
+#  auf GitHub Pages. Secrets sind nicht noetig.
+#
+#  Einmalig einzustellen:
+#    Settings > Pages > Build and deployment > Source: "GitHub Actions"
+#
+#  Veroeffentlicht wird nur die gebaute Site, nicht der Ordner
+#  original-wordpress/ (der liegt aber sichtbar im Repository).
+# =============================================================================
+name: Live (GitHub Pages)
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Repository der Engine und ihr Stand (ein Tag fuer reproduzierbare Builds).
+  ENGINE_REPO: pfeiferd/site-gen
+  ENGINE_REF: main
+  # Inhaltsordner dieses Repos.
+  CONTENT_DIR: content
+  # Build fuer die Auslieferung: Seiten mit neverDeploy=true laesst die Engine weg.
+  SITE_DEPLOY: "true"
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inhalt auschecken
+        uses: actions/checkout@v4
+
+      - name: Engine auschecken
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ env.ENGINE_REF }}
+          path: .engine
+
+      - name: Java einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Anders als in lectures ohne Graphviz und TeX Live: Diese Site hat keine
+      # PlantUML- oder TikZ-Grafiken. Kommen welche dazu, den Schritt
+      # "Graphviz und Schriften ..." aus lectures/.github/workflows/live.yml
+      # hier einfuegen.
+
+      # Engine aus .engine/, Inhalt aus diesem Repo, fertige Site nach site/.
+      - name: Site bauen
+        run: >
+          mvn -B --no-transfer-progress -f .engine/pom.xml clean package
+          -Dcontent.dir="$GITHUB_WORKSPACE/${{ env.CONTENT_DIR }}"
+          -Dsite.dir="$GITHUB_WORKSPACE/site"
+
+      # Ein halb gebautes Ergebnis soll nicht veroeffentlicht werden.
+      - name: Ergebnis prüfen
+        run: |
+          set -euo pipefail
+          cd site
+          fehlt=0
+          for f in index.html search.html en/index.html css/site.css; do
+            [ -f "$f" ] || { echo "::error::site/$f fehlt"; fehlt=1; }
+          done
+          for d in css js images files/fonts; do
+            [ -d "$d" ] || { echo "::error::site/$d/ fehlt"; fehlt=1; }
+          done
+          [ "$fehlt" -eq 0 ] || exit 1
+          # Interne Seiten (neverDeploy=true) duerfen nicht in der Site sein.
+          intern=0
+          while IFS= read -r md; do
+            html="${md#"$GITHUB_WORKSPACE/$CONTENT_DIR/"}"; html="${html%.md}.html"
+            if [ -e "$html" ]; then echo "::error::Interne Seite (neverDeploy) in der Site: $html"; intern=1; fi
+          done < <(grep -rlE --include='*.md' '^[[:space:]]*neverDeploy[[:space:]]*=[[:space:]]*true' "$GITHUB_WORKSPACE/$CONTENT_DIR" || true)
+          if grep -rl --include='*.html' 'name="never-deploy"' . ; then
+            echo "::error::Seiten mit der Marke never-deploy in der Site (siehe Liste oben)"; intern=1
+          fi
+          [ "$intern" -eq 0 ] || exit 1
+          anzahl=$(find . -type f | wc -l)
+          [ "$anzahl" -ge 20 ] || { echo "::error::Nur $anzahl Dateien gebaut - das sieht nach einem Fehllauf aus."; exit 1; }
+          find . -name '.DS_Store' -delete
+          find . -name '._*' -delete
+          {
+            echo "### Site gebaut"
+            echo ""
+            echo "* Dateien: **$anzahl**"
+            echo "* Größe: **$(du -sh . | cut -f1)**"
+            echo "* Engine: \`$ENGINE_REPO@$ENGINE_REF\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Für GitHub Pages packen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4
