@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>de.dpfeifer</groupId>
+    <artifactId>iphie-website</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>iphie – Website</name>
+    <description>
+        Inhalte der Website iphie. Gebaut wird mit der Engine „site-gen“:
+        dieses Projekt liefert nur content/, die Engine bringt Templates,
+        Assets und Build-Werkzeuge mit.
+    </description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Lage der Engine. Vorgabe: Schwesterordner neben diesem Projekt;
+             fehlt der, eine Ebene hoeher (Profil "engine-two-up" unten).
+             Ueberschreibbar per -Dengine.dir=/pfad/zu/site-gen . -->
+        <engine.dir>${project.basedir}/../site-gen</engine.dir>
+        <!-- Inhaltsordner dieses Projekts. -->
+        <content.dir>${project.basedir}/content</content.dir>
+        <!-- Wohin die fertige Site geschrieben wird. -->
+        <site.dir>${project.build.directory}/website</site.dir>
+        <!-- Zwischenstaende der Build-Werkzeuge (staged-content, staged-assets).
+             Sie muessen im target/ der ENGINE liegen: JBake liest content.folder
+             und asset.folder aus der jbake.properties der Engine und loest die
+             Pfade relativ zur Engine auf. -->
+        <engine.build.dir>${engine.dir}/target</engine.build.dir>
+
+        <!-- Versionen wie in site-gen/pom.xml - bei einem Update der Engine
+             hier nachziehen. -->
+        <jbake.version>2.7.0</jbake.version>
+        <plantuml.version>1.2024.7</plantuml.version>
+        <citeproc.version>3.5.2</citeproc.version>
+        <csl.locales.version>26.8</csl.locales.version>
+    </properties>
+
+    <!-- Laufzeitabhaengigkeiten der Build-Werkzeuge der Engine
+         (de.hshn.lectures.build.*): PlantUML-Rendering und Literaturverzeichnisse.
+         Dieselben wie in site-gen/pom.xml. -->
+    <dependencies>
+        <dependency>
+            <groupId>net.sourceforge.plantuml</groupId>
+            <artifactId>plantuml</artifactId>
+            <version>${plantuml.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>de.undercouch</groupId>
+            <artifactId>citeproc-java</artifactId>
+            <version>${citeproc.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.citationstyles</groupId>
+            <artifactId>locales</artifactId>
+            <version>${csl.locales.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <!--
+          Bauablauf (mvn package) - dieselben Schritte wie in der Engine, nur
+          hier direkt an die Plugins gebunden, ohne einen zweiten Maven-Lauf:
+
+            1. resources/compile  – uebersetzt die Build-Werkzeuge der Engine
+                                    (src/main/java und src/main/resources von
+                                    site-gen) nach target/classes
+            2. clean              – leert target/website; JBake raeumt sein
+                                    Ausgabeverzeichnis nicht, sonst blieben
+                                    geloeschte Seiten stehen
+            3. exec               – startet de.hshn.lectures.build.PlantumlPreprocessor
+                                    in einer eigenen JVM: rendert PlantUML,
+                                    mischt meta.properties ein (MetaMerge),
+                                    Bild-Kaskade, Index-Weiterleitungen,
+                                    Daten-Buendel, AssetStrip
+            4. jbake              – generiert die Site mit Templates, Assets und
+                                    jbake.properties der Engine nach target/website
+
+          Weil packaging "pom" ist, bindet Maven resources und compile nicht
+          selbst; deshalb stehen beide ausdruecklich unten.
+        -->
+        <sourceDirectory>${engine.dir}/src/main/java</sourceDirectory>
+        <resources>
+            <resource>
+                <directory>${engine.dir}/src/main/resources</directory>
+            </resource>
+        </resources>
+
+        <plugins>
+            <!-- 0. Frueh und verstaendlich abbrechen, wenn die Engine fehlt -
+                    sonst legte der exec-Schritt ein leeres site-gen/target an und
+                    erst JBake meldete einen fehlenden templates-Ordner.
+                    (antrun statt enforcer: dessen requireFilesExist lehnt Pfade
+                    mit ".." ab.) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>require-engine</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <available file="${engine.dir}/jbake.properties" property="engine.present"/>
+                                <fail unless="engine.present" message="Engine site-gen nicht gefunden unter ${engine.dir} - site-gen neben dieses Projekt (oder eine Ebene hoeher) klonen oder -Dengine.dir=/pfad/zu/site-gen angeben."/>
+                                <echo message="Engine: ${engine.dir}"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 1. Build-Werkzeuge der Engine uebersetzen. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <executions>
+                    <execution>
+                        <id>engine-resources</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>resources</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>17</release>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>engine-compile</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>compile</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 2. Nur target/website leeren, nicht das ganze target/. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.2.0</version>
+                <executions>
+                    <execution>
+                        <id>clear-site</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>clean</goal>
+                        </goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset>
+                                    <directory>${site.dir}</directory>
+                                    <!-- Gerenderte TikZ- und PlantUML-Grafiken stehen lassen: die
+                                         Engine traegt in jede SVG einen Hash ihres Quelltexts ein und
+                                         ueberspringt unveraenderte Grafiken (TikZ-Kompilierung ist
+                                         langsam). Eine Grafik, deren Quelle sich aendert, wird
+                                         trotzdem neu erzeugt; nur verwaiste SVGs bleiben liegen. -->
+                                    <excludes>
+                                        <exclude>images/tikz/**</exclude>
+                                        <exclude>images/plantuml/**</exclude>
+                                    </excludes>
+                                </fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 3. Build-Werkzeuge ausfuehren (eigene JVM, Klassenpfad = target/classes
+                    plus Abhaengigkeiten; <classpath/> setzt das exec-Plugin ein). -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>run-build-tools</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>-Djava.awt.headless=true</argument>
+                                <argument>-classpath</argument>
+                                <classpath/>
+                                <argument>de.hshn.lectures.build.PlantumlPreprocessor</argument>
+                                <argument>${content.dir}</argument>
+                                <argument>${engine.build.dir}</argument>
+                                <argument>${site.dir}</argument>
+                                <argument>${engine.dir}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 4. Website generieren: Quelle ist die Engine (jbake.properties,
+                    templates/, target/staged-*), Ziel unser target/website. -->
+            <plugin>
+                <groupId>org.jbake</groupId>
+                <artifactId>jbake-maven-plugin</artifactId>
+                <version>${jbake.version}</version>
+                <configuration>
+                    <inputDirectory>${engine.dir}</inputDirectory>
+                    <outputDirectory>${site.dir}</outputDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>jbake-generate</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- Liegt kein site-gen neben diesem Projekt (z. B. weil es als
+             .../jbake-website/trunk ausgecheckt ist), eine Ebene hoeher suchen.
+             Ein -Dengine.dir auf der Kommandozeile hat weiterhin Vorrang. -->
+        <profile>
+            <id>engine-two-up</id>
+            <activation>
+                <file>
+                    <missing>${basedir}/../site-gen/pom.xml</missing>
+                </file>
+            </activation>
+            <properties>
+                <engine.dir>${project.basedir}/../../site-gen</engine.dir>
+            </properties>
+        </profile>
+    </profiles>
+</project>

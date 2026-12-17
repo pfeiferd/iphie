@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" role="img" aria-label="IPHIE">
+  <title>IPHIE</title>
+  <defs>
+    <!-- Farbverlauf mit harter Kante knapp ueber der Mitte, wie im Original -->
+    <linearGradient id="iphie-blue" gradientUnits="userSpaceOnUse" x1="0" y1="48" x2="0" y2="1042">
+      <stop offset="0" stop-color="#6289c5"/>
+      <stop offset=".467" stop-color="#4b76ba"/>
+      <stop offset=".467" stop-color="#3467a9"/>
+      <stop offset="1" stop-color="#2f5c96"/>
+    </linearGradient>
+  </defs>
+  <!-- Phi: Ring und Stamm mit Serifen -->
+  <g fill="url(#iphie-blue)">
+    <path fill-rule="evenodd" d="M64 541C64 329 249 191 532 191S1000 329 1000 541S815 891 532 891S64 753 64 541ZM187 543a345 289 0 1 1 690 0a345 289 0 1 1-690 0Z"/>
+    <path d="M326 48H736V112C650 114 592 146 592 200V888C592 942 650 974 736 976V1042H322V976C410 974 472 942 472 888V200C472 146 410 114 326 112Z"/>
+  </g>
+  <!-- I und E -->
+  <path d="M298 408H386V422C368 424 358 428 358 442V622C358 636 368 640 386 642V656H298V642C316 640 328 636 328 622V442C328 428 316 424 298 422Z"/>
+  <path d="M624 408H806L829 468L815 473C800 440 782 424 752 424H682V512H732C752 512 759 502 762 474H776V574H762C759 542 752 528 732 528H682V620C682 634 690 640 706 640H750C784 640 802 622 821 584L835 589L814 656H624V642C642 640 653 636 653 622V442C653 428 642 424 624 422Z"/>
+</svg>
