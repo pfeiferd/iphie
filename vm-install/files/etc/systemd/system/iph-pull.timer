@@ -1,0 +1,16 @@
+# ---------------------------------------------------------------------------
+# Regelmaessig bei GitHub nachsehen - Rueckfallebene, falls eine
+# Benachrichtigung verloren geht (VM gerade neu gestartet, Netzfehler, ...).
+# Ein Nachsehen ohne neue Fassung kostet nur eine Anfrage an die GitHub-API.
+# ---------------------------------------------------------------------------
+[Unit]
+Description=Regelmaessig neue IPHIE-Site bei GitHub suchen
+
+[Timer]
+OnCalendar=<pull_poll_interval>
+OnBootSec=2min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

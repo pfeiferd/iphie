@@ -1,0 +1,30 @@
+# ---------------------------------------------------------------------------
+# Wie iph-pull.service, aber nach einer Benachrichtigung durch die GitHub
+# Action (iph-pull-notify.path): wartet bis zu 3 Minuten, bis GitHub das neue
+# Artifact listet.
+# ---------------------------------------------------------------------------
+[Unit]
+Description=IPHIE-Site nach Benachrichtigung von GitHub abholen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=iph-pull
+Group=iph-pull
+ExecStart=/usr/local/sbin/iph-pull --wait 180
+# Abschottung: das Konto darf nur die Site und seinen Zustand schreiben.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=<site_root> /var/lib/iph-pull
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+TimeoutStartSec=20min

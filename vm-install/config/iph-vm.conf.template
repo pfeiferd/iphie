@@ -1,0 +1,207 @@
+# ---------------------------------------------------------------------------
+# Zentrale Konfiguration der VM fuer www.iphie.org  -  VORLAGE
+#
+# Diese Datei ist die eingecheckte VORLAGE. Auf der VM einmal kopieren,
+# fuellen und schuetzen:
+#
+#     cp config/iph-vm.conf.template config/iph-vm.conf
+#     chmod 600 config/iph-vm.conf
+#
+# config/iph-vm.conf enthaelt dann Geheimnisse (GitHub-Token, geheimer Pfad,
+# ggf. Passwort) und wird NIE eingecheckt (steht in .gitignore). In der
+# Vorlage bleiben ADMIN_EMAIL, PULL_GITHUB_TOKEN, PULL_NOTIFY_PATH und
+# PULL_NOTIFY_AUTH deshalb LEER.
+#
+# install.sh liest die Datei als Shell-Fragment - also keine Leerzeichen um
+# das "=", Werte in Anfuehrungszeichen. Alle Skripte unter scripts/ und alle
+# Vorlagen unter files/ lesen ihre Werte ausschliesslich hier heraus.
+# ---------------------------------------------------------------------------
+
+
+# === Website ===============================================================
+
+# Hauptname der Site. Kommt in das Zertifikat, in ServerName und in die
+# Weiterleitung von http auf https.
+SITE_NAME="www.iphie.org"
+
+# Weitere Namen, die auf dieselbe Site zeigen (durch Leerzeichen getrennt,
+# leer lassen wenn es keine gibt). Werden als ServerAlias eingetragen und
+# mit in das Zertifikat aufgenommen.
+SITE_ALIASES="iphie.org"
+
+# Weitere Domains, die NICHT die Site zeigen, sondern dauerhaft (301) auf
+# https://SITE_NAME/ weiterleiten - etwa eine Kurz- oder Altdomain. Durch
+# Leerzeichen getrennt, leer lassen wenn es keine gibt. Sie bekommen ein
+# EIGENES Zertifikat (Name = erster Eintrag), damit die Hauptsite nicht davon
+# abhaengt. Jeder Name braucht einen DNS-Eintrag auf diese VM.
+REDIRECT_DOMAINS=""
+
+# E-Mail-Adresse des Betreibers: ServerAdmin in Apache und Kontaktadresse
+# bei Let's Encrypt (dorthin gehen Warnungen vor ablaufenden Zertifikaten).
+# PFLICHT - install.sh bricht ab, solange sie leer ist.
+ADMIN_EMAIL=""
+
+# Verzeichnis der Site. Darunter legt iph-pull jede abgeholte Fassung in
+# releases/<datum>-run<nr>-<commit>/ ab; "current" ist ein Verweis auf die
+# aktuelle und zugleich DocumentRoot von Apache.
+SITE_ROOT="/var/www/iphie"
+
+
+# === TLS / Zertifikat ======================================================
+
+# letsencrypt  echtes Zertifikat von Let's Encrypt  (DNS muss schon auf
+#              diese VM zeigen, Port 80 muss von aussen erreichbar sein)
+# staging      wie letsencrypt, aber gegen die Testumgebung - das Zertifikat
+#              ist im Browser ungueltig, dafuer gibt es keine Rate Limits.
+# selfsigned   selbst ausgestelltes Zertifikat. Fuer den Fall, dass der
+#              DNS-Eintrag noch nicht umgestellt ist: die Site laeuft dann
+#              schon komplett, der Browser warnt nur. Spaeter umstellen mit
+#                  TLS_MODE=letsencrypt ./install.sh --only tls,site
+TLS_MODE="selfsigned"
+
+# Dauer der HSTS-Zusage in Sekunden (63072000 = 2 Jahre).
+# ACHTUNG: HSTS wirkt nur mit einem gueltigen Zertifikat und ist fuer die
+# angegebene Dauer nicht zurueckzunehmen. Bei TLS_MODE != letsencrypt wird
+# der Header deshalb automatisch NICHT gesetzt.
+HSTS_MAX_AGE="63072000"
+
+# "yes" fuegt "preload" hinzu. Nur setzen, wenn die Domain wirklich dauerhaft
+# ausschliesslich per https erreichbar sein soll (siehe hstspreload.org).
+HSTS_PRELOAD="no"
+
+
+# === SSH ===================================================================
+
+# Port des SSH-Daemons. Ein Port abseits der 22 haelt das Protokoll der
+# Zugriffsversuche kurz. 22 ist auch in Ordnung - fail2ban faengt den Rest.
+#
+# WICHTIG: Vor dem Umstellen sicherstellen, dass ein funktionierender
+# Schluessel in ~/.ssh/authorized_keys liegt, und die laufende SSH-Sitzung
+# offen halten, bis der neue Port getestet ist.
+SSH_PORT="22"
+
+# yes            Login als root per Passwort und Schluessel erlaubt
+# prohibit-password  root nur per Schluessel (empfohlen)
+# no             kein root-Login
+SSH_PERMIT_ROOT_LOGIN="prohibit-password"
+
+# auto  Passwort-Anmeldung nur dann abschalten, wenn mindestens ein
+#       SSH-Schluessel hinterlegt ist (sonst Warnung, Passwort bleibt an)
+# yes   in jedem Fall abschalten
+# no    Passwort-Anmeldung unveraendert lassen
+SSH_DISABLE_PASSWORD_AUTH="auto"
+
+# Auf diese Benutzer den SSH-Zugang beschraenken (Leerzeichen-getrennt).
+# Leer = keine Beschraenkung.
+SSH_ALLOW_USERS=""
+
+
+# === Firewall ==============================================================
+
+# Zusaetzlich zu oeffnende Ports, Format wie bei ufw, Leerzeichen-getrennt.
+# Haeufigster Fall: beim Umstellen des SSH-Ports die 22 noch offen halten,
+# bis der neue Port getestet ist  ->  FIREWALL_EXTRA_ALLOW="22/tcp"
+FIREWALL_EXTRA_ALLOW=""
+
+# IPv6 in ufw beruecksichtigen.
+FIREWALL_IPV6="yes"
+
+
+# === fail2ban ==============================================================
+
+FAIL2BAN_BANTIME="1h"
+FAIL2BAN_FINDTIME="10m"
+FAIL2BAN_MAXRETRY="5"
+
+# Eigene Adressen, die nie gesperrt werden (z.B. das Buero-Netz).
+# 127.0.0.1/8 und ::1 sind immer dabei.
+FAIL2BAN_IGNOREIP=""
+
+
+# === System ================================================================
+
+TIMEZONE="Europe/Berlin"
+SYSTEM_LOCALE="de_DE.UTF-8"
+
+# Automatische Sicherheitsaktualisierungen einschalten.
+ENABLE_UNATTENDED_UPGRADES="yes"
+
+# Beim Installieren alle vorhandenen Pakete aktualisieren (dist-upgrade).
+# Bei einer frisch aufgesetzten VM sinnvoll, dauert aber etwas.
+RUN_FULL_UPGRADE="yes"
+
+
+# === Content Security Policy ===============================================
+
+# Die generierte Site laedt Skripte, Stile und Schriften lokal. Externe
+# Quellen gibt es derzeit keine; kommt eine dazu, gehoert ihr Host hier hinein.
+ENABLE_CSP="yes"
+CSP_IMG_HOSTS=""
+
+# Wohin Formulare abschicken duerfen (zusaetzlich zur eigenen Site).
+CSP_FORM_HOSTS=""
+
+
+# === Abholung der Site von GitHub (Pull) ===================================
+#
+# Die GitHub Action des Repositorys (.github/workflows/live.yml) baut die Site
+# bei jedem Checkin auf PULL_BRANCH und legt sie als Artifact PULL_ARTIFACT_NAME
+# (ein Zip der statischen Seiten) bei GitHub ab. Die VM holt es selbst ab -
+# niemand braucht Zugang zur VM:
+#
+#   1. per Benachrichtigung: die Action ruft am Ende per POST den geheimen
+#      Pfad PULL_NOTIFY_PATH auf, die VM holt sofort ab;
+#   2. per Timer: alle PULL_POLL_INTERVAL sieht die VM ohnehin nach - falls
+#      eine Benachrichtigung verloren ging.
+#
+# Beides kann einzeln abgeschaltet werden, eins von beiden muss bleiben.
+
+# Repository auf GitHub (besitzer/name).
+PULL_GITHUB_REPO="pfeiferd/iphie"
+
+# Token zum Herunterladen der Artifacts. GitHub verlangt einen - auch beim
+# oeffentlichen Repository. Anlegen unter github.com > Settings > Developer
+# settings > Personal access tokens > Fine-grained tokens:
+#   Repository access:  Only select repositories -> pfeiferd/iphie
+#   Permissions:        Repository permissions -> Actions: Read-only
+#                       (Metadata: Read-only kommt von selbst dazu)
+# Sonst nichts - der Token kann damit nur Build-Ergebnisse lesen.
+# Ablaufdatum notieren: ein abgelaufener Token laesst die Abholung scheitern
+# (die Site bleibt dann auf dem letzten Stand; "sudo ./install.sh --only verify"
+# meldet es). Neuer Token: hier eintragen, dann  sudo ./install.sh --only pull
+# Im Repository LEER lassen.
+PULL_GITHUB_TOKEN=""
+
+# Name des Artifacts und Zweig - muessen zu live.yml passen.
+PULL_ARTIFACT_NAME="iphie-site"
+PULL_BRANCH="master"
+
+# Wie oft die VM von sich aus nachsieht (systemd-Kalenderausdruck):
+#   "*:0/15"  alle 15 Minuten,  "hourly",  "*-*-* 06:00"
+# Leer = kein Timer, nur Benachrichtigung.
+PULL_POLL_INTERVAL="*:0/15"
+
+# Benachrichtigung per HTTP: "yes" richtet den geheimen Pfad ein.
+ENABLE_PULL_NOTIFY="yes"
+
+# Der geheime Pfad (mindestens 24 Zeichen, nur A-Z a-z 0-9 / _ -). Wer ihn
+# kennt, kann nur ein Nachsehen bei GitHub ausloesen - geholt wird immer nur,
+# was die Action gebaut hat. Erzeugen z.B. mit:
+#     echo "/hook-$(openssl rand -hex 16)"
+# Derselbe Wert gehoert (mit https://<SITE_NAME> davor) in das GitHub-Secret
+# IPHIE_NOTIFY_URL. Im Repository LEER lassen.
+PULL_NOTIFY_PATH=""
+
+# Optional zusaetzlich Basic Auth vor dem Pfad: "benutzer:passwort". Dann
+# gehoert derselbe Wert in das GitHub-Secret IPHIE_NOTIFY_AUTH. Leer = nur
+# der geheime Pfad. Im Repository LEER lassen.
+PULL_NOTIFY_AUTH=""
+
+# Wie viele Fassungen auf der VM bleiben (fuer  sudo iph-pull --rollback).
+PULL_KEEP_RELEASES="5"
+
+# Plausibilitaetspruefung jedes Artifacts, bevor es live geht: so viele
+# Dateien mindestens, diese Dateien muessen dabei sein, so gross hoechstens.
+PULL_MIN_FILES="20"
+PULL_REQUIRED_FILES="index.html en/index.html css/site.css"
+PULL_MAX_ZIP_MB="300"

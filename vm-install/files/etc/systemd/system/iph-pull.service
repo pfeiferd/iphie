@@ -1,0 +1,29 @@
+# ---------------------------------------------------------------------------
+# Site von GitHub abholen, falls es eine neue Fassung gibt.
+# Ausgeloest von iph-pull.timer oder von Hand: sudo iph-pull --now
+# ---------------------------------------------------------------------------
+[Unit]
+Description=IPHIE-Site von GitHub abholen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=iph-pull
+Group=iph-pull
+ExecStart=/usr/local/sbin/iph-pull
+# Abschottung: das Konto darf nur die Site und seinen Zustand schreiben.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=<site_root> /var/lib/iph-pull
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+TimeoutStartSec=20min

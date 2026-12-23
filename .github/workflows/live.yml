@@ -1,11 +1,24 @@
 # =============================================================================
-#  master  ->  GitHub Pages  (https://pfeiferd.github.io/iphie/)
+#  master  ->  www.iphie.org (VM, Pull)  und  GitHub Pages (pfeiferd.github.io/iphie/)
 #
 #  Ein Checkin auf "master" baut die Site mit der Engine site-gen (oeffentlich
-#  auf GitHub) - genauso wie im Repository lectures - und veroeffentlicht sie
-#  auf GitHub Pages. Secrets sind nicht noetig.
+#  auf GitHub) - genauso wie im Repository lectures - und
 #
-#  Einmalig einzustellen:
+#    1. legt sie als Artifact "iphie-site" (Zip der statischen Seiten) ab.
+#       Die VM von www.iphie.org holt es selbst ab (vm-install/, iph-pull):
+#       sofort, wenn der Job "notify" sie benachrichtigt, sonst spaetestens
+#       beim naechsten regelmaessigen Nachsehen. Es werden nur die neuesten
+#       Artifacts behalten, damit das Speicherkontingent nicht volllaeuft.
+#    2. veroeffentlicht sie wie bisher auf GitHub Pages. Sobald www.iphie.org
+#       auf der VM laeuft, kann der Job "deploy" entfallen.
+#
+#  Secrets (Settings > Secrets and variables > Actions), beide optional:
+#    IPHIE_NOTIFY_URL   https://www.iphie.org/<geheimer Pfad> - der Wert
+#                       PULL_NOTIFY_PATH aus vm-install/config/iph-vm.conf
+#                       (nur auf der VM). Fehlt er, holt die VM nur per Timer ab.
+#    IPHIE_NOTIFY_AUTH  "benutzer:passwort", nur wenn PULL_NOTIFY_AUTH gesetzt ist.
+#
+#  Einmalig einzustellen fuer GitHub Pages:
 #    Settings > Pages > Build and deployment > Source: "GitHub Actions"
 #
 #  Veroeffentlicht wird nur die gebaute Site, nicht der Ordner
@@ -16,6 +29,9 @@ name: Live (GitHub Pages)
 on:
   push:
     branches: [master]
+    # Aenderungen nur an der VM-Installation bauen die Site nicht neu.
+    paths-ignore:
+      - 'vm-install/**'
   workflow_dispatch:
 
 permissions:
@@ -29,6 +45,10 @@ env:
   CONTENT_DIR: content
   # Build fuer die Auslieferung: Seiten mit neverDeploy=true laesst die Engine weg.
   SITE_DEPLOY: "true"
+  # Name des Artifacts, das die VM abholt (PULL_ARTIFACT_NAME in iph-vm.conf).
+  SITE_ARTIFACT: iphie-site
+  # So viele Artifacts dieses Namens bleiben bei GitHub liegen (die neuesten).
+  SITE_ARTIFACT_KEEP: "2"
 
 concurrency:
   group: pages
@@ -37,6 +57,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # zum Loeschen aelterer Artifacts (Schritt "Alte Artifacts entfernen")
+      actions: write
     steps:
       - name: Inhalt auschecken
         uses: actions/checkout@v4
@@ -102,6 +126,31 @@ jobs:
             echo "* Engine: \`$ENGINE_REPO@$ENGINE_REF\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Fuer die VM: ein Zip der fertigen Site. Kurze Aufbewahrung - die VM
+      # holt binnen Minuten ab, und volle Kontingente haben schon einmal
+      # alle Workflows blockiert.
+      - name: Für die VM ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SITE_ARTIFACT }}
+          path: site/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Alte Artifacts entfernen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Alle Artifacts dieses Namens, neueste zuerst; die ersten KEEP bleiben.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE_ARTIFACT&per_page=100" \
+            --jq '.artifacts[] | [.created_at, (.id|tostring)] | @tsv' \
+            | sort -r | tail -n +"$((SITE_ARTIFACT_KEEP + 1))" | cut -f2 \
+            | while read -r id; do
+                echo "entferne Artifact $id"
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" || echo "::warning::Artifact $id liess sich nicht loeschen"
+              done
+
       - name: Für GitHub Pages packen
         uses: actions/upload-pages-artifact@v3
         with:
@@ -120,3 +169,30 @@ jobs:
       - name: Veröffentlichen
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # Die VM von www.iphie.org benachrichtigen: sie holt das Artifact dann sofort
+  # ab. Laeuft nach "build", damit das Artifact sicher fertig ist. Schlaegt die
+  # Benachrichtigung fehl, ist das kein Fehler des Laufs - die VM sieht ohnehin
+  # regelmaessig nach.
+  notify:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: VM benachrichtigen
+        env:
+          NOTIFY_URL: ${{ secrets.IPHIE_NOTIFY_URL }}
+          NOTIFY_AUTH: ${{ secrets.IPHIE_NOTIFY_AUTH }}
+        run: |
+          set -uo pipefail
+          if [ -z "$NOTIFY_URL" ]; then
+            echo "::notice::Secret IPHIE_NOTIFY_URL ist nicht gesetzt - die VM holt per Timer ab."
+            exit 0
+          fi
+          args=(-sS -o /dev/null -w '%{http_code}' -X POST --max-time 30 --retry 3 --retry-all-errors)
+          if [ -n "$NOTIFY_AUTH" ]; then args+=(-u "$NOTIFY_AUTH"); fi
+          code="$(curl "${args[@]}" "$NOTIFY_URL")" || code="${code:-000}"
+          if [ "$code" = 202 ]; then
+            echo "### VM benachrichtigt - sie holt die Site jetzt ab" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Benachrichtigung der VM ergab HTTP $code - die VM holt beim naechsten regelmaessigen Nachsehen ab."
+          fi

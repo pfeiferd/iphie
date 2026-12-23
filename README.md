@@ -26,6 +26,11 @@ current `main` branch of `site-gen`). Required once: in the repository, under *S
 select *GitHub Actions* as the source. To start it manually:
 *Actions > Live (GitHub Pages) > Run workflow*.
 
+The same workflow also stores the built site as the artifact `iphie-site`. The VM for
+www.iphie.org fetches this artifact itself (pull), see [`vm-install/README.md`](vm-install/README.md).
+Only the template `vm-install/config/iph-vm.conf.template` is checked in; the filled
+configuration with secrets exists only on the VM.
+
 ## Structure
 
 | Path | Content |

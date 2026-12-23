@@ -1,0 +1,17 @@
+# ---------------------------------------------------------------------------
+# Wartet auf den Zeitstempel, den notify.cgi nach /run/iph-pull/trigger
+# schreibt, und startet dann iph-pull-notify.service. Laeuft die Abholung
+# schon, startet systemd sie nicht ein zweites Mal - eine Flut von Aufrufen
+# fuehrt also nicht zu einer Flut von Abholungen.
+# ---------------------------------------------------------------------------
+[Unit]
+Description=Auf Benachrichtigung von GitHub warten (IPHIE-Site)
+
+[Path]
+PathChanged=/run/iph-pull/trigger
+Unit=iph-pull-notify.service
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=10
+
+[Install]
+WantedBy=paths.target

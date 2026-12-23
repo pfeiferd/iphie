@@ -7,3 +7,8 @@ target/
 
 # OS
 .DS_Store
+
+# VM-Installation: gefuellte Konfiguration mit Geheimnissen nie einchecken
+# (eingecheckt wird nur vm-install/config/iph-vm.conf.template)
+vm-install/config/iph-vm.conf
+vm-install/config/*.conf

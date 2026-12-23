@@ -1,0 +1,307 @@
+#!/bin/bash
+# ---------------------------------------------------------------------------
+# iph-pull - holt die gebaute Site von GitHub und schaltet sie live.
+#
+# Die GitHub Action (.github/workflows/live.yml) baut die Site und legt sie
+# als Artifact (Name ARTIFACT_NAME, Vorgabe "iphie-site") ab. Dieses Skript
+# fragt die GitHub-API nach dem neuesten Artifact des Zweigs BRANCH, laedt es
+# herunter, prueft es, packt es in ein eigenes Verzeichnis unter
+# SITE_ROOT/releases/ aus und setzt den Verweis SITE_ROOT/current darauf um.
+# Die vorherigen Fassungen bleiben liegen (KEEP_RELEASES) - zurueck geht es
+# mit --rollback.
+#
+# Laeuft als Systemkonto iph-pull (nie als root), ausgeloest
+#   - durch den Timer iph-pull.timer (regelmaessiges Nachsehen),
+#   - durch iph-pull-notify.path, wenn die Action den geheimen
+#     Benachrichtigungspfad aufgerufen hat (dann mit --wait),
+#   - oder von Hand:  sudo iph-pull --now
+#
+# Aufruf:
+#   iph-pull                 neueste Fassung holen, falls es eine neue gibt
+#   iph-pull --wait SEK      ebenso, aber bis zu SEK Sekunden auf eine neue
+#                            Fassung warten (nach einer Benachrichtigung)
+#   iph-pull --force         neueste Fassung holen, auch wenn sie schon da war
+#   iph-pull --check         nur bei GitHub nachsehen, nichts aendern
+#   iph-pull --status        Stand auf der VM anzeigen
+#   iph-pull --rollback      auf die vorherige Fassung zurueckschalten
+#   iph-pull --now           wie ohne Parameter, aber als root aufrufbar
+#                            (startet iph-pull.service und zeigt das Protokoll)
+#
+# Konfiguration: /etc/iph-pull.conf (von install.sh geschrieben, enthaelt den
+# GitHub-Token, root:iph-pull 0640). Im Repository liegt sie NICHT.
+# ---------------------------------------------------------------------------
+
+set -euo pipefail
+umask 022
+
+CONF="${IPH_PULL_CONF:-/etc/iph-pull.conf}"
+
+GITHUB_REPO=""
+GITHUB_TOKEN=""
+ARTIFACT_NAME="iphie-site"
+BRANCH="master"
+SITE_ROOT=""
+KEEP_RELEASES=5
+MIN_FILES=20
+REQUIRED_FILES="index.html en/index.html css/site.css"
+MAX_ZIP_MB=300
+STATE_DIR="/var/lib/iph-pull"
+API="https://api.github.com"
+
+log()  { printf '%s\n' "$*"; }
+die()  { printf 'FEHLER: %s\n' "$*" >&2; exit 1; }
+
+MODE=pull
+WAIT=0
+FORCE=no
+ORIG_ARGS=("$@")
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--wait)     WAIT="${2:?--wait braucht eine Sekundenzahl}"; shift 2 ;;
+		--force)    FORCE=yes; shift ;;
+		--check)    MODE=check; shift ;;
+		--status)   MODE=status; shift ;;
+		--rollback) MODE=rollback; shift ;;
+		--now)      MODE=now; shift ;;
+		-h|--help)  sed -n '2,/^# ---/p' "$0" | sed 's/^# \?//'; exit 0 ;;
+		*)          die "Unbekannter Parameter: $1 (siehe --help)" ;;
+	esac
+done
+case "$WAIT" in ''|*[!0-9]*) die "--wait braucht eine Zahl (Sekunden)" ;; esac
+
+# --now: von Hand als root - ueber systemd, damit derselbe Benutzer, dieselbe
+# Sperre und dasselbe Protokoll gelten wie beim Timer.
+if [ "$MODE" = now ]; then
+	[ "$(id -u)" -eq 0 ] || die "--now bitte mit sudo aufrufen"
+	since="$(date '+%Y-%m-%d %H:%M:%S')"
+	rc=0; systemctl start iph-pull.service || rc=$?
+	journalctl -u iph-pull.service --since "$since" --no-pager -o cat || true
+	exit "$rc"
+fi
+
+# Alles andere laeuft als iph-pull. Als root aufgerufen: dorthin wechseln, damit
+# nie root-eigene Dateien unter SITE_ROOT entstehen.
+if [ "$(id -u)" -eq 0 ]; then
+	exec runuser -u iph-pull -- "$0" "${ORIG_ARGS[@]}"
+fi
+
+[ -r "$CONF" ] || die "$CONF nicht lesbar"
+# shellcheck source=/dev/null
+. "$CONF"
+
+[ -n "$GITHUB_REPO" ]  || die "GITHUB_REPO ist in $CONF nicht gesetzt"
+[ -n "$SITE_ROOT" ]    || die "SITE_ROOT ist in $CONF nicht gesetzt"
+RELEASES="$SITE_ROOT/releases"
+CURRENT="$SITE_ROOT/current"
+LAST_FILE="$STATE_DIR/last-artifact"
+REJECTED_FILE="$STATE_DIR/rejected-artifact"
+
+# --- Stand anzeigen --------------------------------------------------------
+
+current_release() { basename "$(readlink "$CURRENT" 2>/dev/null || echo -)"; }
+
+if [ "$MODE" = status ]; then
+	log "Repository:     $GITHUB_REPO  (Artifact $ARTIFACT_NAME, Zweig $BRANCH)"
+	log "Aktuell live:   $(current_release)"
+	log "Zuletzt geholt: $(cat "$LAST_FILE" 2>/dev/null || echo '(noch nichts)')"
+	log "Fassungen unter $RELEASES:"
+	for d in "$RELEASES"/*/; do
+		[ -d "$d" ] || continue
+		n="$(basename "$d")"
+		if [ "$n" = "$(current_release)" ]; then mark='  <- live'; else mark=''; fi
+		log "  $n  ($(du -sh "$d" | cut -f1))$mark"
+	done
+	exit 0
+fi
+
+# --- Sperre: immer nur ein Lauf gleichzeitig -------------------------------
+
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/lock"
+flock -w 900 9 || die "ein anderer Lauf haelt die Sperre seit 15 Minuten"
+
+# --- Zuruecknehmen ---------------------------------------------------------
+
+switch_to() {
+	local name="$1"
+	[ -d "$RELEASES/$name" ] || die "Fassung $name gibt es nicht"
+	ln -sfn "releases/$name" "$SITE_ROOT/.current.new"
+	mv -Tf "$SITE_ROOT/.current.new" "$CURRENT"
+}
+
+if [ "$MODE" = rollback ]; then
+	cur="$(current_release)"
+	prev=""
+	for d in "$RELEASES"/*/; do
+		[ -d "$d" ] || continue
+		n="$(basename "$d")"
+		[ "$n" = "$cur" ] && break
+		prev="$n"
+	done
+	[ -n "$prev" ] || die "keine aeltere Fassung als $cur vorhanden"
+	switch_to "$prev"
+	log "Zurueckgeschaltet: $cur -> $prev"
+	log "Der naechste Lauf holt erst wieder eine NEUE Fassung von GitHub (oder: iph-pull --force)."
+	exit 0
+fi
+
+# --- GitHub-API --------------------------------------------------------------
+#
+# Der Token geht ueber "curl -K -" (stdin) hinein - als Parameter stuende er in
+# der Prozessliste und waere fuer jeden Benutzer der VM sichtbar.
+
+[ -n "$GITHUB_TOKEN" ] || die "GITHUB_TOKEN ist in $CONF nicht gesetzt (Artifacts lassen sich nur mit Token laden, auch bei oeffentlichen Repositories)"
+
+api() {
+	printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" \
+		| curl -sS --fail-with-body --proto '=https' --max-time 60 -K - \
+			-H 'Accept: application/vnd.github+json' \
+			-H 'X-GitHub-Api-Version: 2022-11-28' \
+			-H 'User-Agent: iph-pull' \
+			"$@"
+}
+
+# Neuestes, nicht abgelaufenes Artifact des Zweigs:
+# "<artifact-id> <run-id> <commit> <erstellt> <bytes>"
+latest_artifact() {
+	local json
+	json="$(api "$API/repos/$GITHUB_REPO/actions/artifacts?name=$ARTIFACT_NAME&per_page=30")" \
+		|| die "GitHub-API antwortet nicht wie erwartet: $(printf '%s' "${json:-}" | head -c 300)"
+	printf '%s' "$json" | jq -r --arg b "$BRANCH" '
+		[.artifacts[] | select(.expired == false and .workflow_run.head_branch == $b)]
+		| sort_by(.created_at) | last
+		| if . == null then "" else "\(.id) \(.workflow_run.id) \(.workflow_run.head_sha[0:7]) \(.created_at) \(.size_in_bytes)" end'
+}
+
+latest="$(latest_artifact)"
+last="$(cut -d' ' -f1 "$LAST_FILE" 2>/dev/null || true)"
+rejected="$(cut -d' ' -f1 "$REJECTED_FILE" 2>/dev/null || true)"
+
+if [ "$MODE" = check ]; then
+	if [ -z "$latest" ]; then
+		log "kein gueltiges Artifact '$ARTIFACT_NAME' auf Zweig $BRANCH (live: $(current_release))"
+	elif [ "${latest%% *}" = "$rejected" ]; then
+		log "neuestes Artifact ${latest%% *} wurde abgewiesen ($(cut -d' ' -f2- "$REJECTED_FILE")) - live bleibt $(current_release)"
+	elif [ "${latest%% *}" = "$last" ]; then
+		log "aktuell (Artifact ${latest%% *}, live: $(current_release))"
+	else
+		log "neue Fassung verfuegbar: Artifact ${latest%% *} (live: $(current_release))"
+	fi
+	exit 0
+fi
+
+# Nach einer Benachrichtigung kann das neue Artifact einen Moment brauchen, bis
+# die API es listet - so lange nachfragen.
+deadline=$((SECONDS + WAIT))
+while [ "$FORCE" != yes ] && { [ -z "$latest" ] || [ "${latest%% *}" = "$last" ]; } && [ "$SECONDS" -lt "$deadline" ]; do
+	sleep 15
+	latest="$(latest_artifact)"
+done
+
+if [ -z "$latest" ]; then
+	log "Kein gueltiges Artifact '$ARTIFACT_NAME' auf Zweig $BRANCH - es bleibt bei $(current_release)."
+	exit 0
+fi
+
+read -r art_id run_id sha created bytes <<<"$latest"
+
+if [ "$FORCE" != yes ] && [ "$art_id" = "$last" ]; then
+	log "Nichts Neues (Artifact $art_id vom $created ist schon geholt, live: $(current_release))."
+	exit 0
+fi
+
+# Ein abgewiesenes Artifact nicht bei jedem Timer-Lauf erneut laden - erst das
+# naechste Build (oder --force) wird wieder versucht.
+if [ "$FORCE" != yes ] && [ "$art_id" = "$rejected" ]; then
+	log "Artifact $art_id wurde schon einmal abgewiesen - warte auf ein neues Build (live: $(current_release))."
+	exit 0
+fi
+
+# Artifact abweisen: vermerken (siehe oben) und mit Fehler enden - die Site
+# bleibt auf dem bisherigen Stand.
+reject() {
+	printf '%s %s\n' "$art_id" "$1" > "$REJECTED_FILE"
+	die "Artifact $art_id abgewiesen: $1 - es bleibt bei $(current_release)"
+}
+
+max_bytes=$((MAX_ZIP_MB * 1024 * 1024))
+[ "$bytes" -le "$max_bytes" ] || reject "$bytes Bytes gross (Grenze MAX_ZIP_MB=$MAX_ZIP_MB)"
+
+log "Hole Artifact $art_id (Lauf $run_id, Commit $sha, $created, $((bytes / 1024)) KB)"
+
+# --- Herunterladen -------------------------------------------------------------
+#
+# Zwei Schritte: die API antwortet mit einer Weiterleitung auf eine zeitlich
+# begrenzte Speicher-URL. Die wird OHNE Token abgerufen - der Token soll nur
+# an api.github.com gehen.
+
+WORK="$(mktemp -d "$STATE_DIR/work.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+url="$(api -o /dev/null -w '%{redirect_url}' "$API/repos/$GITHUB_REPO/actions/artifacts/$art_id/zip")" \
+	|| die "Download-Adresse fuer Artifact $art_id nicht erhalten"
+case "$url" in https://*) ;; *) die "unerwartete Download-Adresse: ${url:-(leer)}" ;; esac
+
+curl -sS --fail --proto '=https' --max-time 600 --max-filesize "$max_bytes" \
+	-H 'User-Agent: iph-pull' -o "$WORK/site.zip" "$url" \
+	|| die "Download von Artifact $art_id fehlgeschlagen"
+
+# --- Pruefen -------------------------------------------------------------------
+
+unzip -tqq "$WORK/site.zip" >/dev/null || reject "Archiv ist beschaedigt"
+
+# Keine absoluten Pfade, kein "..", keine Verweise (Symlinks) im Archiv.
+if zipinfo -1 "$WORK/site.zip" | grep -qE '^/|(^|/)\.\.(/|$)'; then
+	reject "Archiv enthaelt absolute Pfade oder '..'"
+fi
+if zipinfo "$WORK/site.zip" | grep -qE '^l'; then
+	reject "Archiv enthaelt symbolische Verweise"
+fi
+
+name="$(date +%Y%m%d-%H%M%S)-run${run_id}-${sha}"
+# Zwei Laeufe in derselben Sekunde (etwa --force): Namen eindeutig machen.
+n=1; base="$name"
+while [ -e "$RELEASES/$name" ] || [ -e "$RELEASES/.neu-$name" ]; do n=$((n + 1)); name="$base-$n"; done
+stage="$RELEASES/.neu-$name"
+rm -rf "$stage"
+mkdir -p "$stage"
+unzip -qq -o "$WORK/site.zip" -d "$stage" || { rm -rf "$stage"; reject "Auspacken fehlgeschlagen"; }
+
+problem=""
+[ -z "$(find "$stage" -type l -print -quit)" ] || problem="Verweise nach dem Auspacken"
+for f in $REQUIRED_FILES; do
+	[ -f "$stage/$f" ] || problem="${problem:+$problem; }$f fehlt"
+done
+count="$(find "$stage" -type f | wc -l)"
+[ "$count" -ge "$MIN_FILES" ] || problem="${problem:+$problem; }nur $count Dateien (mindestens $MIN_FILES)"
+if [ -n "$problem" ]; then
+	rm -rf "$stage"
+	reject "$problem"
+fi
+
+# Punktdateien liefert Apache ohnehin nicht aus; hier gar nicht erst ablegen.
+find "$stage" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
+find "$stage" -type d -exec chmod 0755 {} +
+find "$stage" -type f -exec chmod 0644 {} +
+
+# --- Umschalten ------------------------------------------------------------------
+
+mv -T "$stage" "$RELEASES/$name"
+old="$(current_release)"
+switch_to "$name"
+printf '%s %s %s %s\n' "$art_id" "$run_id" "$sha" "$created" > "$LAST_FILE"
+rm -f "$REJECTED_FILE"
+log "Live: $name ($count Dateien, vorher: $old)"
+
+# --- Aufraeumen: nur die neuesten KEEP_RELEASES Fassungen behalten ---------------
+
+mapfile -t all < <(find "$RELEASES" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%f\n' | sort)
+n_del=$(( ${#all[@]} - KEEP_RELEASES ))
+for ((i = 0; i < n_del; i++)); do
+	[ "${all[$i]}" = "$name" ] && continue
+	rm -rf "${RELEASES:?}/${all[$i]}"
+	log "Alte Fassung entfernt: ${all[$i]}"
+done
+# Reste abgebrochener Laeufe.
+find "$RELEASES" -mindepth 1 -maxdepth 1 -type d -name '.neu-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
