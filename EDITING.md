@@ -126,6 +126,34 @@ At <https://github.com/pfeiferd/iphie/actions> you can see every build of the we
 - **red cross:** something went wrong. The website still shows the previous version. Let the
   project administrator know, or undo your last change (section 7).
 
+### For advanced users: the github.dev editor
+
+The way described above is all you need. If you edit often, or several pages at once, you can
+use **github.dev** instead: a full editor (Visual Studio Code) right in your browser. Nothing to
+install; it works in any current browser.
+
+**Advantages:** a file list on the left like in Explorer or Finder; a preview *next to* the
+text that updates as you type; change several files and send them all with **one** save. The
+website is then built only once.
+
+**How it works:**
+
+1. Open <https://github.dev/pfeiferd/iphie>. (Or press the `.` key on the project's GitHub
+   page.) Sign in if asked.
+2. In the file list on the left, open the folder `content`, then the file.
+3. Edit the text. Open the **preview** with the icon at the top right (page with a magnifying
+   glass, "Open Preview to the Side") or with `Cmd`+`K`, then `V` (Windows: `Ctrl`+`K`, then
+   `V`). The website's design is missing here too; the coloured bands (`<div …>`) and the page
+   header in `<!-- … -->` are not shown as on the website.
+4. Changed files are marked in the list (**M**). Nothing is **saved** yet.
+5. Click the **Source Control** icon on the left (dots joined by lines; a small number shows how
+   many files have changed).
+6. Type what you changed into the **Message** box at the top and click **Commit & Push**. Only
+   now is your change saved, and the build starts as above. It goes online directly.
+
+Do not close the browser tab before step 6, or your changes are lost. To upload pictures, drag
+them from Explorer/Finder onto the folder `content/images` in the file list.
+
 ## 5. Upload pictures and PDF files
 
 | What | Folder |
