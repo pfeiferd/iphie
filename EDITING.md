@@ -88,8 +88,10 @@ If you are unsure which file belongs to a page, take the last part of the page's
 
 1. Click the file name, for example `history.md`.
 2. Click the **pencil icon** ("Edit this file") at the top right.
-3. Change the text. The **Preview** tab shows a simple preview. The website's layout is
-   missing there, but you can check headings, links and lists.
+3. Change the text. **Leave the lines at the very top between `<!--` and `-->` unchanged**:
+   they are the page's data (title, place in the menu), not visible content (more in section
+   6). The same goes for the `<div …>` lines. The **Preview** tab shows a simple preview. The
+   website's layout is missing there, but you can check headings, links and lists.
 4. Click the green **Commit changes…** button at the top right.
 5. In the dialog that opens:
    - Under **Commit message**, briefly describe your change, for example
@@ -144,7 +146,8 @@ website is then built only once.
 3. Edit the text. Open the **preview** with the icon at the top right (page with a magnifying
    glass, "Open Preview to the Side") or with `Cmd`+`K`, then `V` (Windows: `Ctrl`+`K`, then
    `V`). The website's design is missing here too; the coloured bands (`<div …>`) and the page
-   header in `<!-- … -->` are not shown as on the website.
+   header in `<!-- … -->` are not shown as on the website. Leave the header unchanged anyway
+   (see "Edit and save" above).
 4. Changed files are marked in the list (**M**). Nothing is **saved** yet.
 5. Click the **Source Control** icon on the left (dots joined by lines; a small number shows how
    many files have changed).
@@ -219,7 +222,9 @@ ignored.
   publish=true
   -->
   ```
-  It controls the page title and the menu.
+  This data controls the page title, its place in the menu and how it is shown. A single wrong
+  character can make the page disappear from the menu. If you want to rename a menu entry, ask
+  the project administrator.
 - **the `<div …>` and `</div>` lines.** They create the coloured bands and columns of the
   layout. Text goes *between* them. Always keep the **empty line** after each `<div …>` line
   and before each `</div>` line, otherwise the text inside is not formatted.
