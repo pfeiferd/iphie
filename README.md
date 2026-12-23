@@ -5,6 +5,13 @@ WordPress site www.iphie.org (as of 2026-12-17) based on the engine
 [site-gen](https://github.com/pfeiferd/site-gen). This project contains only the content
 (`content/`); templates, assets and build tools come from `site-gen`.
 
+## Guides
+
+- [EDITING.md](EDITING.md) – edit texts and pictures directly in the browser on GitHub (for
+  collaborators without programming experience, including how to sign up for GitHub)
+- [INTELLIJ.md](INTELLIJ.md) – larger changes with IntelliJ IDEA: installation, cloning, local
+  build, viewing the result, committing
+
 ## Building and viewing
 
 Requirements: JDK 17 or later, Maven, and `site-gen` as a folder next to this project
