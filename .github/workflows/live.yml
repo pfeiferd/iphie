@@ -137,7 +137,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Aufräumen ist Nebensache: schlägt es fehl (etwa wegen fehlender
+      # Rechte), darf das die Veröffentlichung nicht aufhalten - sonst bliebe
+      # die Site wegen eines Aufräumfehlers auf dem alten Stand.
       - name: Alte Artifacts entfernen
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

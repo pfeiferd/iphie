@@ -2,7 +2,7 @@
 
 This guide is for everyone who wants to change texts or pictures on the IPHIE website without
 installing anything. All you need is a web browser and a free GitHub account. Larger changes
-(new pages, the menu, the layout) are still handled by Daniel Pfeifer.
+(new pages, the menu, the layout) are still handled by the project administrator.
 
 **In a nutshell**
 
@@ -26,7 +26,7 @@ You cannot break anything permanently: GitHub keeps every earlier version of eve
 5. You can skip any questions about your work, your team or a paid plan. The free plan is all
    you need.
 
-**Send your username to Daniel Pfeifer.** He will then invite you to the project.
+**Send your username to the project administrator.** You will then be invited to the project.
 
 ### Two-factor authentication
 
@@ -44,7 +44,7 @@ you confirm each sign-in with your phone. You can also set it up right away:
 
 ## 2. Accept the invitation (once)
 
-You will receive an email from GitHub, roughly *"pfeiferd invited you to pfeiferd/iphie"*.
+You will receive an email from GitHub, with a subject like *"… invited you to pfeiferd/iphie"*.
 
 1. Sign in to GitHub, then click **View invitation** in the email.
 2. Click **Accept invitation**.
@@ -100,8 +100,22 @@ If you are unsure which file belongs to a page, take the last part of the page's
 Done. After about **3–5 minutes** your change is online. Reload the page in your browser if
 necessary (Mac: `Cmd`+`Shift`+`R`, Windows: `Ctrl`+`F5`).
 
+> **Why does it take a few minutes?** After you save, GitHub rebuilds the *entire* website: all
+> pages, the menu and the search. This usually takes 1–2 minutes. Sometimes the job has to
+> wait for a free GitHub machine first, and then it can take 5–10 minutes. The result then
+> goes to two places:
+>
+> - **GitHub Pages:** GitHub publishes it, and its servers may keep showing the old version
+>   for up to about 10 minutes.
+> - **The server of www.iphie.org:** it is told right away and fetches the new version within
+>   a minute or two. If that message gets lost, it checks on its own every 15 minutes.
+>
+> Your browser may also show a page you just visited from its cache, hence the reload. If you
+> save several changes in a row, each one is built separately; the last version wins. The next
+> section shows where the build currently stands.
+
 Your change goes online without any further step. Read through the preview carefully before
-committing. For larger changes, it is better to ask Daniel Pfeifer first.
+committing. For larger changes, it is better to ask the project administrator first.
 
 ### Did it work?
 
@@ -109,8 +123,8 @@ At <https://github.com/pfeiferd/iphie/actions> you can see every build of the we
 
 - **yellow dot:** still running;
 - **green check mark:** done, the website is up to date;
-- **red cross:** something went wrong. The website still shows the previous version. Let Daniel
-  Pfeifer know, or undo your last change (section 7).
+- **red cross:** something went wrong. The website still shows the previous version. Let the
+  project administrator know, or undo your last change (section 7).
 
 ## 5. Upload pictures and PDF files
 
@@ -138,7 +152,16 @@ The [programme of the Master Class 2027](files/master-class-2027-programme.pdf) 
 
 ## 6. A short writing guide (Markdown)
 
-The pages are written in **Markdown**: plain text with a few characters for formatting.
+The pages are written in **Markdown**: plain text with a few characters for formatting. The
+table below covers most changes.
+
+**More detail, with live examples:** the website is generated with the tool *site-gen*, which
+comes with a tutorial that is itself published as a website:
+**[Tutorial: Authoring a Lecture](https://pfeiferd.github.io/site-gen/en/)**. It is written for lecture notes, but the way of
+writing is the same as on the IPHIE website. The pages most useful for you are
+[Markdown](https://pfeiferd.github.io/site-gen/en/markdown.html) and [Images](https://pfeiferd.github.io/site-gen/en/bilder.html); you can skip the rest
+(slides, quizzes, formulas, diagrams). The coloured bands and columns (`<div …>`, see below) are
+specific to the IPHIE website and are not covered there.
 
 | What you type | What you get |
 |---|---|
@@ -172,7 +195,7 @@ ignored.
 - **the `<div …>` and `</div>` lines.** They create the coloured bands and columns of the
   layout. Text goes *between* them. Always keep the **empty line** after each `<div …>` line
   and before each `</div>` line, otherwise the text inside is not formatted.
-- **file names of pages.** Please leave renaming, adding or deleting pages to Daniel Pfeifer.
+- **file names of pages.** Please leave renaming, adding or deleting pages to the project administrator.
 
 To add something similar to what is already there (another partner, another picture in the
 gallery), the safest way is to copy an existing block completely and change only the text.
@@ -183,8 +206,8 @@ gallery), the safest way is to copy an existing block completely and change only
 - **After saving:** open the file and click **History**. It lists every earlier version. Click
   a version, then the `<>` icon ("Browse repository at this point") to see the old text. Copy
   it, then edit and save the file as in section 4.
-- **When in doubt:** let Daniel Pfeifer know. Every version can be restored.
+- **When in doubt:** let the project administrator know. Every version can be restored.
 
 ---
 
-*Questions? Daniel Pfeifer is happy to help.*
+*Questions? The project administrator is happy to help.*

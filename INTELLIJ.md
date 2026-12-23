@@ -125,6 +125,11 @@ folder > *Paste*. Then adjust the header at the top of the file (between `<!--` 
 **Note:** `style.css` addresses the menu items by counting them. If you add a menu item, adjust
 those rules (see README.md, *Editing pages*).
 
+What site-gen can do in Markdown (images, tables, page headers such as `title=` and
+`topnav=`) is shown with live examples in the engine's tutorial:
+[Tutorial: Authoring a Lecture](https://pfeiferd.github.io/site-gen/en/). The technical settings are described in site-gen's
+`README.md`.
+
 IntelliJ shows Markdown files with a preview. The icons at the top right of the editor switch
 between text, text with preview and preview only.
 
